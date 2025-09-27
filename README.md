@@ -98,16 +98,6 @@ src/
 
 ---
 
-## 📸 Screenshots (placeholders)
-
-> You can replace these with actual screenshots after running the app:
-
-- ![Home page](docs/home.png)
-- ![Shop page](docs/shop.png)
-- ![Cart page](docs/cart.png)
-- ![Orders page](docs/orders.png)
-
----
 
 ## ▶️ Usage
 
@@ -117,7 +107,7 @@ src/
    npm install
    ```
 
-2. **Create `.env` file** with Firebase config:
+2. **Create `.env.local` file** with Firebase config:
 
    ```env
    VITE_FIREBASE_API_KEY=xxxx
@@ -138,10 +128,3 @@ src/
    - Log in → go to `/seed` → click **Seed Products** → inserts 100 fake products into Firestore.  
 
 ---
-
-## ✅ Future Improvements
-
-- Role-based admin dashboard
-- Payment integration (Stripe / PayPal)
-- Enhanced responsive design
-- Image upload for products
