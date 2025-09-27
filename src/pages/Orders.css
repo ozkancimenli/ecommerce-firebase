@@ -1,0 +1,53 @@
+.orders-container {
+  max-width: 900px;
+  margin: 2rem auto;
+  padding: 1rem;
+}
+
+.orders-container h2 {
+  margin-bottom: 1rem;
+  font-size: 1.6rem;
+  border-bottom: 2px solid #4f8cff;
+  padding-bottom: 0.5rem;
+}
+
+.empty {
+  color: #666;
+  font-style: italic;
+}
+
+.orders-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.orders-table th,
+.orders-table td {
+  padding: 0.75rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid #eee;
+}
+
+.orders-table th {
+  background: #f7f9fc;
+  font-weight: 600;
+  color: #333;
+}
+
+.orders-table tr:hover {
+  background: #f0f6ff;
+}
+
+.order-link {
+  color: #4f8cff;
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.order-link:hover {
+  text-decoration: underline;
+}

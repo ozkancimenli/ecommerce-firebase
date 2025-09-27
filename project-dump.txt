@@ -1,0 +1,1964 @@
+src/App.tsx
+\n--- FILE: src/App.tsx ---\n
+import { Link, Outlet, useNavigate } from "react-router-dom";
+import { useAuth } from "./context/useAuth";
+import { logout } from "./firebase/auth";
+
+export default function App() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    await logout();
+    navigate("/login");
+  };
+
+  return (
+    <div>
+      <nav className="navbar">
+        <div>
+          <Link to="/">🏠 Home</Link>
+        </div>
+        <div>
+          {user ? (
+            <>
+              <Link to="/shop">Shop</Link>
+              <Link to="/products">Products</Link>
+              <Link to="/cart">Cart</Link>
+              <Link to="/orders">Orders</Link>
+              <Link to="/profile">Profile</Link>
+              <Link to="/seed">Seed</Link> {/* ✅ eklendi */}
+              <button onClick={handleLogout}>Logout</button>
+            </>
+          ) : (
+            <>
+              <Link to="/login">Login</Link>
+              <Link to="/register">Register</Link>
+            </>
+          )}
+        </div>
+      </nav>
+
+      <div className="container">
+        <Outlet />
+      </div>
+    </div>
+  );
+}
+src/main.tsx
+\n--- FILE: src/main.tsx ---\n
+import React from "react";
+import ReactDOM from "react-dom/client";
+import { RouterProvider } from "react-router-dom";
+import { router } from "./routes/router";
+import { AuthProvider } from "./context/AuthProvider";
+import { CartProvider } from "./context/CartProvider";
+
+import "./styles.css";
+
+ReactDOM.createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <AuthProvider>
+      <CartProvider>
+        <RouterProvider router={router} />
+      </CartProvider>
+    </AuthProvider>
+  </React.StrictMode>
+);
+src/context/CartProvider.tsx
+\n--- FILE: src/context/CartProvider.tsx ---\n
+import { useState, useMemo } from "react";
+import type { CartItem, Product } from "../types";
+import { CartContext } from "./CartContext";
+
+export function CartProvider({ children }: { children: React.ReactNode }) {
+  const [items, setItems] = useState<CartItem[]>([]);
+
+  const add = (p: Product, qty = 1) => {
+    setItems((prev) => {
+      const i = prev.findIndex((x) => x.product.id === p.id);
+      if (i >= 0) {
+        const copy = [...prev];
+        copy[i] = { ...copy[i], qty: copy[i].qty + qty };
+        return copy;
+      }
+      return [...prev, { product: p, qty }];
+    });
+  };
+
+  const remove = (id: string) =>
+    setItems((prev) => prev.filter((x) => x.product.id !== id));
+
+  const clear = () => setItems([]);
+
+  const total = useMemo(
+    () => items.reduce((s, x) => s + x.product.price * x.qty, 0),
+    [items]
+  );
+
+  return (
+    <CartContext.Provider value={{ items, add, remove, clear, total }}>
+      {children}
+    </CartContext.Provider>
+  );
+}
+src/context/CartContext.tsx
+\n--- FILE: src/context/CartContext.tsx ---\n
+import { createContext } from "react";
+import type { CartItem, Product } from "../types";
+
+export type CartContextType = {
+  items: CartItem[];
+  add: (p: Product, qty?: number) => void;
+  remove: (id: string) => void;
+  clear: () => void;
+  total: number;
+};
+
+export const CartContext = createContext<CartContextType>({
+  items: [],
+  add: () => {},
+  remove: () => {},
+  clear: () => {},
+  total: 0,
+});
+src/context/useAuth.ts
+\n--- FILE: src/context/useAuth.ts ---\n
+import { useContext } from "react";
+import { AuthContext } from "./AuthContext";
+
+export const useAuth = () => useContext(AuthContext);
+src/context/useCart.ts
+\n--- FILE: src/context/useCart.ts ---\n
+import { useContext } from "react";
+import { CartContext } from "./CartContext";
+
+export const useCart = () => useContext(CartContext);
+src/context/AuthContext.tsx
+\n--- FILE: src/context/AuthContext.tsx ---\n
+import { createContext } from "react";
+import type { User } from "firebase/auth";
+
+type AuthContextType = {
+  user: User | null;
+  loading: boolean;
+};
+
+export const AuthContext = createContext<AuthContextType>({
+  user: null,
+  loading: true,
+});
+src/context/AuthProvider.tsx
+\n--- FILE: src/context/AuthProvider.tsx ---\n
+import { useEffect, useState } from "react";
+import { auth } from "../firebase/firebaseConfig";
+import { onAuthStateChanged, type User } from "firebase/auth";
+import { AuthContext } from "./AuthContext";
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (u) => {
+      setUser(u);
+      setLoading(false);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  return (
+    <AuthContext.Provider value={{ user, loading }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+src/styles.css
+\n--- FILE: src/styles.css ---\n
+/* Reset */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: #f7f8fa;
+  color: #222;
+  line-height: 1.5;
+}
+
+/* Navbar */
+nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #fff;
+  border-bottom: 1px solid #e2e2e2;
+  padding: 0.75rem 1.5rem;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+nav a {
+  margin-right: 1rem;
+  text-decoration: none;
+  color: #333;
+  font-weight: 500;
+}
+
+nav a:hover {
+  color: #0070f3;
+}
+
+nav button {
+  background: #0070f3;
+  color: #fff;
+  border: none;
+  padding: 0.4rem 0.75rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+nav button:hover {
+  background: #0056c1;
+}
+
+/* Container */
+.container {
+  max-width: 960px;
+  margin: 2rem auto;
+  padding: 0 1rem;
+}
+
+/* Headings */
+h1, h2, h3 {
+  margin-bottom: 1rem;
+  color: #111;
+}
+
+/* Product Grid */
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1.5rem;
+}
+
+.product-card {
+  background: #fff;
+  padding: 1rem;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  transition: transform 0.15s ease;
+}
+
+.product-card:hover {
+  transform: translateY(-4px);
+}
+
+.product-card h3 {
+  margin-bottom: 0.5rem;
+}
+
+.product-card p {
+  margin-bottom: 0.5rem;
+  color: #555;
+}
+
+/* Buttons */
+button {
+  background: #0070f3;
+  color: #fff;
+  border: none;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+button:hover {
+  background: #0056c1;
+}
+
+/* Forms */
+input, textarea {
+  width: 100%;
+  padding: 0.5rem;
+  margin: 0.25rem 0 0.75rem;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+
+textarea {
+  resize: vertical;
+  min-height: 80px;
+}
+src/App.css
+\n--- FILE: src/App.css ---\n
+#root {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 2rem;
+  text-align: center;
+}
+
+.logo {
+  height: 6em;
+  padding: 1.5em;
+  will-change: filter;
+  transition: filter 300ms;
+}
+.logo:hover {
+  filter: drop-shadow(0 0 2em #646cffaa);
+}
+.logo.react:hover {
+  filter: drop-shadow(0 0 2em #61dafbaa);
+}
+
+@keyframes logo-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  a:nth-of-type(2) .logo {
+    animation: logo-spin infinite 20s linear;
+  }
+}
+
+.card {
+  padding: 2em;
+}
+
+.read-the-docs {
+  color: #888;
+}
+src/index.css
+\n--- FILE: src/index.css ---\n
+:root {
+  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+
+  color-scheme: light dark;
+  color: rgba(255, 255, 255, 0.87);
+  background-color: #242424;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  font-weight: 500;
+  color: #646cff;
+  text-decoration: inherit;
+}
+a:hover {
+  color: #535bf2;
+}
+
+body {
+  margin: 0;
+  display: flex;
+  place-items: center;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+h1 {
+  font-size: 3.2em;
+  line-height: 1.1;
+}
+
+button {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 0.6em 1.2em;
+  font-size: 1em;
+  font-weight: 500;
+  font-family: inherit;
+  background-color: #1a1a1a;
+  cursor: pointer;
+  transition: border-color 0.25s;
+}
+button:hover {
+  border-color: #646cff;
+}
+button:focus,
+button:focus-visible {
+  outline: 4px auto -webkit-focus-ring-color;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color: #213547;
+    background-color: #ffffff;
+  }
+  a:hover {
+    color: #747bff;
+  }
+  button {
+    background-color: #f9f9f9;
+  }
+}
+src/types.ts
+\n--- FILE: src/types.ts ---\n
+export type UserProfile = {
+  uid: string;
+  email: string;
+  name?: string;
+  address?: string;
+  createdAt: number;
+};
+
+export type Product = {
+  id?: string;
+  title: string;
+  description: string;
+  price: number;
+  image?: string;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type CartItem = {
+  product: Product;
+  qty: number;
+};
+
+export type Order = {
+  id?: string;
+  userId: string;
+  items: { productId: string; title: string; price: number; qty: number }[];
+  total: number;
+  createdAt: number;
+};
+src/components/ProductCard.css
+\n--- FILE: src/components/ProductCard.css ---\n
+.product-card {
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 1rem;
+  text-align: center;
+  background: #fff;
+  transition: box-shadow 0.2s ease;
+}
+
+.product-card:hover {
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.product-card h3 {
+  font-size: 1.2rem;
+  margin-bottom: 0.5rem;
+}
+
+.product-card .desc {
+  font-size: 0.9rem;
+  color: #555;
+  min-height: 40px;
+}
+
+.product-card .price {
+  margin: 0.5rem 0;
+  font-size: 1rem;
+  color: #222;
+}
+
+.product-card button {
+  background: #4f8cff;
+  color: white;
+  border: none;
+  padding: 0.5rem 1rem;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.product-card button:hover {
+  background: #3a6dcc;
+}
+src/components/ProductCard.tsx
+\n--- FILE: src/components/ProductCard.tsx ---\n
+import type { Product } from "../types";
+import { useCart } from "../context/useCart";
+import "./ProductCard.css";
+
+type Props = {
+  product: Product;
+};
+
+export default function ProductCard({ product }: Props) {
+  const { add } = useCart();
+
+  return (
+    <div className="product-card">
+      <h3>{product.title}</h3>
+      <p className="desc">{product.description}</p>
+      <p className="price"><strong>${product.price}</strong></p>
+      <button onClick={() => add(product)}>Add to Cart</button>
+    </div>
+  );
+}
+src/components/ProductForm.tsx
+\n--- FILE: src/components/ProductForm.tsx ---\n
+import { useState, useEffect } from "react";
+import type { Product } from "../types";
+
+type Props = {
+  initial?: Product;
+  onSave: (data: { title: string; description: string; price: number }) => void;
+};
+
+export default function ProductForm({ initial, onSave }: Props) {
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [price, setPrice] = useState(0);
+
+  useEffect(() => {
+    if (initial) {
+      setTitle(initial.title);
+      setDescription(initial.description);
+      setPrice(initial.price);
+    }
+  }, [initial]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSave({ title, description, price });
+  };
+
+  return (
+    <form onSubmit={handleSubmit}>
+      <input
+        placeholder="Title"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+      />
+      <br />
+      <textarea
+        placeholder="Description"
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+      />
+      <br />
+      <input
+        type="number"
+        placeholder="Price"
+        value={price}
+        onChange={(e) => setPrice(Number(e.target.value))}
+      />
+      <br />
+      <button type="submit">Save</button>
+    </form>
+  );
+}
+src/firebase/firebaseConfig.ts
+\n--- FILE: src/firebase/firebaseConfig.ts ---\n
+import { initializeApp } from "firebase/app";
+import { getAuth } from "firebase/auth";
+import { getFirestore } from "firebase/firestore";
+
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+};
+
+export const app = initializeApp(firebaseConfig);
+export const auth = getAuth(app);
+export const db = getFirestore(app);
+src/firebase/products.ts
+\n--- FILE: src/firebase/products.ts ---\n
+import { db } from "./firebaseConfig";
+import {
+  addDoc,
+  collection,
+  getDocs,
+  doc,
+  getDoc,
+  deleteDoc,
+  serverTimestamp,
+  updateDoc,
+  query,
+  orderBy,
+} from "firebase/firestore";
+import type { Product } from "../types";
+
+const COL = "products";
+
+export async function listProducts(): Promise<Product[]> {
+  const q = query(collection(db, COL), orderBy("createdAtTS", "desc"));
+  const snap = await getDocs(q);
+
+  return snap.docs.map((d) => {
+    const data = d.data() as Omit<Product, "id">;
+    return { id: d.id, ...data };
+  });
+}
+
+export async function getProduct(id: string): Promise<Product | null> {
+  const snap = await getDoc(doc(db, COL, id));
+  if (!snap.exists()) return null;
+
+  const data = snap.data() as Omit<Product, "id">;
+  return { id: snap.id, ...data };
+}
+
+export async function createProduct(data: Omit<Product, "id">): Promise<Product> {
+  const now = Date.now();
+  const docRef = await addDoc(collection(db, COL), {
+    ...data,
+    createdAt: now,
+    updatedAt: now,
+    createdAtTS: serverTimestamp(),
+  });
+  const snap = await getDoc(docRef);
+  if (!snap.exists()) throw new Error("Product not found after creation");
+
+  const saved = snap.data() as Omit<Product, "id">;
+  return { id: docRef.id, ...saved };
+}
+
+export async function updateProduct(id: string, data: Partial<Product>): Promise<Product | null> {
+  await updateDoc(doc(db, COL, id), { ...data, updatedAt: Date.now() });
+  return getProduct(id);
+}
+
+export async function deleteProduct(id: string): Promise<void> {
+  await deleteDoc(doc(db, COL, id));
+}
+src/firebase/orders.ts
+\n--- FILE: src/firebase/orders.ts ---\n
+import { db } from "./firebaseConfig";
+import {
+  addDoc,
+  collection,
+  getDocs,
+  getDoc,
+  doc,
+  query,
+  where,
+  orderBy,
+  serverTimestamp,
+} from "firebase/firestore";
+import type { Order, CartItem } from "../types";
+
+const COL = "orders";
+
+export async function createOrder(userId: string, items: CartItem[]): Promise<Order> {
+  const flat: Order["items"] = items.map((i) => ({
+    productId: i.product.id!,
+    title: i.product.title,
+    price: i.product.price,
+    qty: i.qty,
+  }));
+
+  const total = flat.reduce((s, x) => s + x.price * x.qty, 0);
+  const now = Date.now();
+
+  const ref = await addDoc(collection(db, COL), {
+    userId,
+    items: flat,
+    total,
+    createdAt: now,
+    createdAtTS: serverTimestamp(),
+  });
+
+  const snap = await getDoc(ref);
+  if (!snap.exists()) throw new Error("Order not found after creation");
+
+  const data = snap.data() as Omit<Order, "id">;
+  return { id: ref.id, ...data };
+}
+
+export async function listOrdersByUser(userId: string): Promise<Order[]> {
+  const q = query(
+    collection(db, "orders"),
+    where("userId", "==", userId),
+    orderBy("createdAtTS", "desc")
+  );
+  const snap = await getDocs(q);
+
+  return snap.docs.map((d) => {
+    const data = d.data() as Omit<Order, "id">;
+    return { id: d.id, ...data };
+  });
+}
+
+
+export async function getOrder(id: string): Promise<Order | null> {
+  const snap = await getDoc(doc(db, COL, id));
+  if (!snap.exists()) return null;
+
+  const data = snap.data() as Omit<Order, "id">;
+  return { id: snap.id, ...data };
+}
+src/firebase/users.ts
+\n--- FILE: src/firebase/users.ts ---\n
+// Users service simply re-exports auth functions
+export * from "./auth";
+src/firebase/auth.ts
+\n--- FILE: src/firebase/auth.ts ---\n
+import { auth, db } from "./firebaseConfig";
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile,
+  reauthenticateWithCredential,
+  EmailAuthProvider,
+  deleteUser,
+  type User,
+} from "firebase/auth";
+import {
+  doc,
+  setDoc,
+  getDoc,
+  deleteDoc,
+  serverTimestamp,
+} from "firebase/firestore";
+import type { UserProfile } from "../types";
+
+export async function register(email: string, password: string, name?: string) {
+  const cred = await createUserWithEmailAndPassword(auth, email, password);
+  if (name) await updateProfile(cred.user, { displayName: name });
+
+  const userRef = doc(db, "users", cred.user.uid);
+  const profile: UserProfile = {
+    uid: cred.user.uid,
+    email: cred.user.email ?? email,
+    name,
+    createdAt: Date.now(),
+  };
+  await setDoc(userRef, { ...profile, createdAtTS: serverTimestamp() });
+  return cred.user;
+}
+
+export async function login(email: string, password: string) {
+  const { user } = await signInWithEmailAndPassword(auth, email, password);
+  return user;
+}
+
+export async function logout() {
+  await signOut(auth);
+}
+
+export async function getUserProfile(uid: string): Promise<UserProfile | null> {
+  const snap = await getDoc(doc(db, "users", uid));
+  if (!snap.exists()) return null;
+  const d = snap.data();
+  return {
+    uid,
+    email: d.email,
+    name: d.name,
+    address: d.address,
+    createdAt: d.createdAt ?? Date.now(),
+  };
+}
+
+export async function updateUserProfile(
+  uid: string,
+  data: Partial<UserProfile>
+) {
+  await setDoc(doc(db, "users", uid), data, { merge: true });
+}
+
+export async function deleteUserDoc(uid: string) {
+  await deleteDoc(doc(db, "users", uid));
+}
+
+// Reauthenticate current user
+export async function reauthenticate(user: User, email: string, password: string) {
+  const credential = EmailAuthProvider.credential(email, password);
+  await reauthenticateWithCredential(user, credential);
+}
+
+// Delete Firebase Auth account
+export async function deleteAuthAccount(user: User) {
+  await deleteUser(user);
+}
+src/data/productsSeed.ts
+\n--- FILE: src/data/productsSeed.ts ---\n
+// 100 fake products
+import type { Product } from "../types";
+
+export const productsSeed: Omit<Product, "id">[] = [
+  {
+      title: "Classic Leather Wallet", description: "Genuine leather, compact design.", price: 29.99, image: "https://picsum.photos/seed/1/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Wireless Earbuds Pro", description: "Noise-cancelling Bluetooth earbuds.", price: 79.99, image: "https://picsum.photos/seed/2/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Stainless Steel Water Bottle", description: "Keeps drinks cold for 24 hours.", price: 19.5, image: "https://picsum.photos/seed/3/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Organic Cotton T-Shirt", description: "Soft, breathable, sustainable fabric.", price: 22.0, image: "https://picsum.photos/seed/4/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Minimal Desk Lamp", description: "LED lamp with adjustable brightness.", price: 34.99, image: "https://picsum.photos/seed/5/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Travel Backpack 20L", description: "Durable backpack with laptop pocket.", price: 49.99, image: "https://picsum.photos/seed/6/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Ceramic Coffee Mug", description: "350ml capacity, dishwasher safe.", price: 12.0, image: "https://picsum.photos/seed/7/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Fitness Resistance Bands", description: "Set of 5 bands with carry bag.", price: 17.5, image: "https://picsum.photos/seed/8/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Bluetooth Speaker Mini", description: "Portable speaker, 10 hours playtime.", price: 39.99, image: "https://picsum.photos/seed/9/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Smartphone Car Mount", description: "360° rotating dashboard mount.", price: 14.99, image: "https://picsum.photos/seed/10/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+
+  {
+      title: "Noise-Isolating Headphones", description: "Over-ear headphone with deep bass.", price: 59.99, image: "https://picsum.photos/seed/11/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Wooden Cutting Board", description: "Bamboo, anti-slip feet.", price: 24.99, image: "https://picsum.photos/seed/12/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Premium Notebook", description: "Hardcover, 200 pages.", price: 9.99, image: "https://picsum.photos/seed/13/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Scented Candle - Vanilla", description: "Long-burning soy candle.", price: 15.0, image: "https://picsum.photos/seed/14/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Compact Travel Umbrella", description: "Windproof, one-handed open.", price: 18.0, image: "https://picsum.photos/seed/15/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Reusable Grocery Bags (3)", description: "Foldable, machine washable.", price: 11.99, image: "https://picsum.photos/seed/16/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Portable Phone Charger 10000mAh", description: "Fast charge powerbank.", price: 29.0, image: "https://picsum.photos/seed/17/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Everyday Running Shoes", description: "Lightweight EVA sole.", price: 64.99, image: "https://picsum.photos/seed/18/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Bamboo Toothbrush Set (4)", description: "Eco-friendly, soft bristles.", price: 8.99, image: "https://picsum.photos/seed/19/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Adjustable Laptop Stand", description: "Ergonomic aluminum riser.", price: 39.5, image: "https://picsum.photos/seed/20/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+
+  {
+      title: "Kitchen Knife - Chef's", description: "8-inch stainless steel blade.", price: 49.99, image: "https://picsum.photos/seed/21/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Indoor Plant - Pothos", description: "Low-maintenance houseplant.", price: 12.5, image: "https://picsum.photos/seed/22/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Classic Sunglasses", description: "UV400 protection, unisex.", price: 21.99, image: "https://picsum.photos/seed/23/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Scratch-Off World Map", description: "Travel map poster.", price: 16.95, image: "https://picsum.photos/seed/24/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Kids' Puzzle 500pc", description: "Colorful landscape puzzle.", price: 14.0, image: "https://picsum.photos/seed/25/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Digital Kitchen Scale", description: "High precision stainless scale.", price: 19.99, image: "https://picsum.photos/seed/26/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "USB-C Cable 1.5m", description: "Nylon braided fast charge cable.", price: 9.99, image: "https://picsum.photos/seed/27/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Memory Foam Pillow", description: "Ergonomic cervical support.", price: 34.99, image: "https://picsum.photos/seed/28/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Portable Grill Set", description: "Compact BBQ tool kit.", price: 27.5, image: "https://picsum.photos/seed/29/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "LED String Lights 5m", description: "Indoor/outdoor decorative lights.", price: 13.99, image: "https://picsum.photos/seed/30/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+
+  {
+      title: "Travel Adapter 4-in-1", description: "Universal plug for worldwide travel.", price: 18.99, image: "https://picsum.photos/seed/31/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Magnetic Phone Wallet", description: "Slim card holder for phone.", price: 7.99, image: "https://picsum.photos/seed/32/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Cotton Bed Sheets - Queen", description: "200-thread count set.", price: 59.0, image: "https://picsum.photos/seed/33/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Stainless Steel Travel Mug", description: "Leak-proof, 450ml.", price: 22.5, image: "https://picsum.photos/seed/34/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Minimal Wall Clock", description: "Silent quartz movement.", price: 24.99, image: "https://picsum.photos/seed/35/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Handheld Milk Frother", description: "Battery powered frother.", price: 14.5, image: "https://picsum.photos/seed/36/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Kids' Water Bottle 350ml", description: "BPA-free with straw.", price: 9.5, image: "https://picsum.photos/seed/37/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Toolbox Set 45pc", description: "Basic home toolkit.", price: 49.99, image: "https://picsum.photos/seed/38/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Yoga Mat 6mm", description: "Non-slip exercise mat.", price: 29.99, image: "https://picsum.photos/seed/39/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Wireless Keyboard & Mouse", description: "Slim combo, USB receiver.", price: 34.0, image: "https://picsum.photos/seed/40/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+
+  {
+      title: "Leather Journal - A5", description: "Refillable writing journal.", price: 18.99, image: "https://picsum.photos/seed/41/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Eco Coffee Filters (100)", description: "Reusable cloth filters.", price: 12.0, image: "https://picsum.photos/seed/42/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Mini Projector", description: "Portable projector for movies.", price: 99.99, image: "https://picsum.photos/seed/43/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Smart LED Bulb", description: "WiFi color changing bulb.", price: 16.5, image: "https://picsum.photos/seed/44/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Pet Grooming Brush", description: "Reduces shedding for dogs/cats.", price: 11.99, image: "https://picsum.photos/seed/45/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Insulated Lunch Box", description: "Keeps food warm or cold.", price: 21.0, image: "https://picsum.photos/seed/46/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Adjustable Dumbbells (Pair)", description: "Compact weight set.", price: 129.99, image: "https://picsum.photos/seed/47/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Magnetic Knife Strip", description: "Wall-mounted storage", price: 17.99, image: "https://picsum.photos/seed/48/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Beach Towel Large", description: "Quick-dry, soft fabric.", price: 19.5, image: "https://picsum.photos/seed/49/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Camping Hammock", description: "Lightweight hammock with straps.", price: 29.99, image: "https://picsum.photos/seed/50/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+
+  {
+      title: "Electric Kettle 1.7L", description: "Auto shut-off, stainless.", price: 39.99, image: "https://picsum.photos/seed/51/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Photo Clip String", description: "Decorative hanging photos.", price: 8.5, image: "https://picsum.photos/seed/52/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Office Desk Organizer", description: "Multi-slot storage unit.", price: 15.99, image: "https://picsum.photos/seed/53/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Multi-tool Keyring", description: "Pocket multi-tool.", price: 13.0, image: "https://picsum.photos/seed/54/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Desk Plant - Succulent", description: "Low maintenance desk plant.", price: 7.5, image: "https://picsum.photos/seed/55/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Silicone Baking Mat", description: "Non-stick, reusable.", price: 11.5, image: "https://picsum.photos/seed/56/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Car Phone Charger 2-Port", description: "Quick charge adapter.", price: 12.99, image: "https://picsum.photos/seed/57/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Premium Beard Oil", description: "Nourishing grooming oil.", price: 14.0, image: "https://picsum.photos/seed/58/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Classic Canvas Tote Bag", description: "Durable market tote.", price: 16.99, image: "https://picsum.photos/seed/59/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Magnetic Spice Jars (6)", description: "Wall-mount spice storage.", price: 24.99, image: "https://picsum.photos/seed/60/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+
+  {
+      title: "Infrared Thermometer", description: "Non-contact temperature reader.", price: 22.0, image: "https://picsum.photos/seed/61/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Portable Air Purifier", description: "Compact HEPA purifier.", price: 69.99, image: "https://picsum.photos/seed/62/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Stovetop Espresso Maker", description: "Classic moka pot.", price: 29.0, image: "https://picsum.photos/seed/63/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Wireless Charging Pad", description: "Qi certified fast charger.", price: 18.5, image: "https://picsum.photos/seed/64/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "DIY Candle Making Kit", description: "Everything needed to make 3 candles.", price: 26.99, image: "https://picsum.photos/seed/65/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Collapsible Colander", description: "Space-saving kitchen strainer.", price: 12.5, image: "https://picsum.photos/seed/66/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Pet Travel Carrier", description: "Soft-sided carrier for small pets.", price: 49.0, image: "https://picsum.photos/seed/67/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Magnetic Phone Car Vent Mount", description: "Secure car phone mount.", price: 11.99, image: "https://picsum.photos/seed/68/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "LED Book Light", description: "Clip-on reading light.", price: 9.99, image: "https://picsum.photos/seed/69/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Eco Lunch Wrap", description: "Beeswax reusable wrap.", price: 12.99, image: "https://picsum.photos/seed/70/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+
+  {
+      title: "Stainless Steel Straw Set", description: "Includes cleaning brush.", price: 8.99, image: "https://picsum.photos/seed/71/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Cordless Handheld Vacuum", description: "Lightweight home vacuum.", price: 59.99, image: "https://picsum.photos/seed/72/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Memory Card 64GB", description: "High-speed microSD card.", price: 19.99, image: "https://picsum.photos/seed/73/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Bicycle Phone Holder", description: "Handlebar mount for phones.", price: 15.0, image: "https://picsum.photos/seed/74/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Ceramic Plant Pot Set (3)", description: "Modern planter trio.", price: 29.99, image: "https://picsum.photos/seed/75/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Non-slip Bath Mat", description: "Soft absorbent mat.", price: 17.99, image: "https://picsum.photos/seed/76/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "LED Night Light", description: "Touch dimmable night lamp.", price: 13.5, image: "https://picsum.photos/seed/77/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Stainless Steel Strainer", description: "Fine mesh for sifting.", price: 11.99, image: "https://picsum.photos/seed/78/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Travel Shoe Bags (2)", description: "Keeps shoes separate in luggage.", price: 10.99, image: "https://picsum.photos/seed/79/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Bamboo Serving Tray", description: "Stylish breakfast tray.", price: 25.0, image: "https://picsum.photos/seed/80/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+
+  {
+      title: "Foldable Picnic Blanket", description: "Waterproof backing, compact.", price: 21.99, image: "https://picsum.photos/seed/81/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Pet Toy - Rope Ball", description: "Durable dog toy.", price: 7.5, image: "https://picsum.photos/seed/82/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Kids' Art Set", description: "Markers, crayons, and paper.", price: 18.0, image: "https://picsum.photos/seed/83/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Rechargeable Bike Light", description: "USB rechargeable front light.", price: 15.99, image: "https://picsum.photos/seed/84/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Shoe Cleaning Kit", description: "Brush, cleaner, cloth.", price: 12.0, image: "https://picsum.photos/seed/85/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Insulated Wine Tote", description: "Keeps bottle cool on the go.", price: 19.99, image: "https://picsum.photos/seed/86/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Compact Sewing Kit", description: "Portable emergency sewing kit.", price: 6.99, image: "https://picsum.photos/seed/87/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Desktop Whiteboard", description: "Small reusable memo board.", price: 14.99, image: "https://picsum.photos/seed/88/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Adjustable Phone Tripod", description: "Flexible legs for cameras/phones.", price: 22.5, image: "https://picsum.photos/seed/89/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Silicone Food Storage Bags (4)", description: "Reusable leak-proof bags.", price: 16.99, image: "https://picsum.photos/seed/90/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+
+  {
+      title: "Classic Baseball Cap", description: "Adjustable unisex cap.", price: 12.99, image: "https://picsum.photos/seed/91/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Glass Water Carafe", description: "Elegant dining carafe.", price: 18.5, image: "https://picsum.photos/seed/92/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Foldable Laptop Sleeve", description: "Protective sleeve with zipper.", price: 19.99, image: "https://picsum.photos/seed/93/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Silicone Phone Wallet", description: "Adhesive card holder for back of phone.", price: 6.5, image: "https://picsum.photos/seed/94/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Bicycle Repair Multi-tool", description: "Compact wrench set.", price: 24.99, image: "https://picsum.photos/seed/95/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Microfiber Cleaning Cloths (6)", description: "Lint-free cleaning cloths.", price: 9.99, image: "https://picsum.photos/seed/96/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Soda Maker Bottle", description: "Reusable carbonation bottle.", price: 27.5, image: "https://picsum.photos/seed/97/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Portable Shower Bag", description: "Solar-heated camping shower.", price: 23.0, image: "https://picsum.photos/seed/98/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Compact Binoculars 8x21", description: "Lightweight travel binoculars.", price: 29.99, image: "https://picsum.photos/seed/99/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  },
+  {
+      title: "Magnetic Cable Organizer", description: "Desktop cable clips.", price: 8.5, image: "https://picsum.photos/seed/100/400/300",
+      createdAt: 0,
+      updatedAt: 0
+  }
+];
+src/assets/react.svg
+\n--- FILE: src/assets/react.svg ---\n
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true" role="img" class="iconify iconify--logos" width="35.93" height="32" preserveAspectRatio="xMidYMid meet" viewBox="0 0 256 228"><path fill="#00D8FF" d="M210.483 73.824a171.49 171.49 0 0 0-8.24-2.597c.465-1.9.893-3.777 1.273-5.621c6.238-30.281 2.16-54.676-11.769-62.708c-13.355-7.7-35.196.329-57.254 19.526a171.23 171.23 0 0 0-6.375 5.848a155.866 155.866 0 0 0-4.241-3.917C100.759 3.829 77.587-4.822 63.673 3.233C50.33 10.957 46.379 33.89 51.995 62.588a170.974 170.974 0 0 0 1.892 8.48c-3.28.932-6.445 1.924-9.474 2.98C17.309 83.498 0 98.307 0 113.668c0 15.865 18.582 31.778 46.812 41.427a145.52 145.52 0 0 0 6.921 2.165a167.467 167.467 0 0 0-2.01 9.138c-5.354 28.2-1.173 50.591 12.134 58.266c13.744 7.926 36.812-.22 59.273-19.855a145.567 145.567 0 0 0 5.342-4.923a168.064 168.064 0 0 0 6.92 6.314c21.758 18.722 43.246 26.282 56.54 18.586c13.731-7.949 18.194-32.003 12.4-61.268a145.016 145.016 0 0 0-1.535-6.842c1.62-.48 3.21-.974 4.76-1.488c29.348-9.723 48.443-25.443 48.443-41.52c0-15.417-17.868-30.326-45.517-39.844Zm-6.365 70.984c-1.4.463-2.836.91-4.3 1.345c-3.24-10.257-7.612-21.163-12.963-32.432c5.106-11 9.31-21.767 12.459-31.957c2.619.758 5.16 1.557 7.61 2.4c23.69 8.156 38.14 20.213 38.14 29.504c0 9.896-15.606 22.743-40.946 31.14Zm-10.514 20.834c2.562 12.94 2.927 24.64 1.23 33.787c-1.524 8.219-4.59 13.698-8.382 15.893c-8.067 4.67-25.32-1.4-43.927-17.412a156.726 156.726 0 0 1-6.437-5.87c7.214-7.889 14.423-17.06 21.459-27.246c12.376-1.098 24.068-2.894 34.671-5.345a134.17 134.17 0 0 1 1.386 6.193ZM87.276 214.515c-7.882 2.783-14.16 2.863-17.955.675c-8.075-4.657-11.432-22.636-6.853-46.752a156.923 156.923 0 0 1 1.869-8.499c10.486 2.32 22.093 3.988 34.498 4.994c7.084 9.967 14.501 19.128 21.976 27.15a134.668 134.668 0 0 1-4.877 4.492c-9.933 8.682-19.886 14.842-28.658 17.94ZM50.35 144.747c-12.483-4.267-22.792-9.812-29.858-15.863c-6.35-5.437-9.555-10.836-9.555-15.216c0-9.322 13.897-21.212 37.076-29.293c2.813-.98 5.757-1.905 8.812-2.773c3.204 10.42 7.406 21.315 12.477 32.332c-5.137 11.18-9.399 22.249-12.634 32.792a134.718 134.718 0 0 1-6.318-1.979Zm12.378-84.26c-4.811-24.587-1.616-43.134 6.425-47.789c8.564-4.958 27.502 2.111 47.463 19.835a144.318 144.318 0 0 1 3.841 3.545c-7.438 7.987-14.787 17.08-21.808 26.988c-12.04 1.116-23.565 2.908-34.161 5.309a160.342 160.342 0 0 1-1.76-7.887Zm110.427 27.268a347.8 347.8 0 0 0-7.785-12.803c8.168 1.033 15.994 2.404 23.343 4.08c-2.206 7.072-4.956 14.465-8.193 22.045a381.151 381.151 0 0 0-7.365-13.322Zm-45.032-43.861c5.044 5.465 10.096 11.566 15.065 18.186a322.04 322.04 0 0 0-30.257-.006c4.974-6.559 10.069-12.652 15.192-18.18ZM82.802 87.83a323.167 323.167 0 0 0-7.227 13.238c-3.184-7.553-5.909-14.98-8.134-22.152c7.304-1.634 15.093-2.97 23.209-3.984a321.524 321.524 0 0 0-7.848 12.897Zm8.081 65.352c-8.385-.936-16.291-2.203-23.593-3.793c2.26-7.3 5.045-14.885 8.298-22.6a321.187 321.187 0 0 0 7.257 13.246c2.594 4.48 5.28 8.868 8.038 13.147Zm37.542 31.03c-5.184-5.592-10.354-11.779-15.403-18.433c4.902.192 9.899.29 14.978.29c5.218 0 10.376-.117 15.453-.343c-4.985 6.774-10.018 12.97-15.028 18.486Zm52.198-57.817c3.422 7.8 6.306 15.345 8.596 22.52c-7.422 1.694-15.436 3.058-23.88 4.071a382.417 382.417 0 0 0 7.859-13.026a347.403 347.403 0 0 0 7.425-13.565Zm-16.898 8.101a358.557 358.557 0 0 1-12.281 19.815a329.4 329.4 0 0 1-23.444.823c-7.967 0-15.716-.248-23.178-.732a310.202 310.202 0 0 1-12.513-19.846h.001a307.41 307.41 0 0 1-10.923-20.627a310.278 310.278 0 0 1 10.89-20.637l-.001.001a307.318 307.318 0 0 1 12.413-19.761c7.613-.576 15.42-.876 23.31-.876H128c7.926 0 15.743.303 23.354.883a329.357 329.357 0 0 1 12.335 19.695a358.489 358.489 0 0 1 11.036 20.54a329.472 329.472 0 0 1-11 20.722Zm22.56-122.124c8.572 4.944 11.906 24.881 6.52 51.026c-.344 1.668-.73 3.367-1.15 5.09c-10.622-2.452-22.155-4.275-34.23-5.408c-7.034-10.017-14.323-19.124-21.64-27.008a160.789 160.789 0 0 1 5.888-5.4c18.9-16.447 36.564-22.941 44.612-18.3ZM128 90.808c12.625 0 22.86 10.235 22.86 22.86s-10.235 22.86-22.86 22.86s-22.86-10.235-22.86-22.86s10.235-22.86 22.86-22.86Z"></path></svg>src/pages/Cart.tsx
+\n--- FILE: src/pages/Cart.tsx ---\n
+import { useCart } from "../context/useCart";
+import { useAuth } from "../context/useAuth";
+import { createOrder } from "../firebase/orders";
+import type { CartItem } from "../types";
+
+export default function Cart() {
+  const { items, remove, clear, total } = useCart();
+  const { user } = useAuth();
+
+  const handleCheckout = async () => {
+    if (!user) return alert("Please log in");
+    await createOrder(user.uid, items);
+    alert("Order placed!");
+    clear();
+  };
+
+  return (
+    <div>
+      <h2>Your Cart</h2>
+      {items.length === 0 ? (
+        <p>Cart is empty</p>
+      ) : (
+        <table style={{ width: "100%", marginBottom: "1rem" }}>
+          <thead>
+            <tr>
+              <th align="left">Product</th>
+              <th align="center">Qty</th>
+              <th align="right">Price</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((i: CartItem) => (
+              <tr key={i.product.id}>
+                <td>{i.product.title}</td>
+                <td align="center">{i.qty}</td>
+                <td align="right">${i.product.price * i.qty}</td>
+                <td>
+                  <button onClick={() => remove(i.product.id!)}>Remove</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <h3>Total: ${total}</h3>
+      <button onClick={handleCheckout} disabled={!items.length}>
+        Checkout
+      </button>
+    </div>
+  );
+}
+src/pages/OrderDetail.tsx
+\n--- FILE: src/pages/OrderDetail.tsx ---\n
+import { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
+import { getOrder } from "../firebase/orders";
+import type { Order } from "../types";
+
+export default function OrderDetail() {
+  const { id } = useParams();
+  const [order, setOrder] = useState<Order | null>(null);
+
+  useEffect(() => {
+    if (id) getOrder(id).then(setOrder);
+  }, [id]);
+
+  if (!order) return <p>Loading...</p>;
+
+  return (
+    <div>
+      <h2>Order {order.id}</h2>
+      <p>Date: {new Date(order.createdAt).toLocaleString()}</p>
+      <p><strong>Total: ${order.total}</strong></p>
+      <h3>Items</h3>
+      <table style={{ width: "100%" }}>
+        <thead>
+          <tr>
+            <th align="left">Product</th>
+            <th align="center">Qty</th>
+            <th align="right">Price</th>
+          </tr>
+        </thead>
+        <tbody>
+          {order.items.map((i, idx) => (
+            <tr key={idx}>
+              <td>{i.title}</td>
+              <td align="center">{i.qty}</td>
+              <td align="right">${i.price * i.qty}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+src/pages/Shop.css
+\n--- FILE: src/pages/Shop.css ---\n
+.shop-container {
+  padding: 1.5rem;
+}
+
+.shop-container h2 {
+  margin-bottom: 1rem;
+}
+
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 1rem;
+}
+src/pages/Login.tsx
+\n--- FILE: src/pages/Login.tsx ---\n
+import { useState } from "react";
+import { login } from "../firebase/auth";
+import { useNavigate, Link } from "react-router-dom";
+
+export default function Login() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const navigate = useNavigate();
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await login(email, password);
+      navigate("/");
+    } catch (err) {
+      // Use `unknown` instead of `any`
+      if (err instanceof Error) {
+        setError(err.message);
+      } else {
+        setError("An unexpected error occurred");
+      }
+    }
+  };
+
+  return (
+    <div>
+      <h2>Login</h2>
+      <form onSubmit={handleSubmit}>
+        <input
+          type="email"
+          placeholder="Email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <br />
+        <input
+          type="password"
+          placeholder="Password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        <br />
+        <button type="submit">Login</button>
+      </form>
+      {error && <p style={{ color: "red" }}>{error}</p>}
+      <p>
+        No account? <Link to="/register">Register</Link>
+      </p>
+    </div>
+  );
+}
+src/pages/Home.tsx
+\n--- FILE: src/pages/Home.tsx ---\n
+export default function Home() {
+  return (
+    <div>
+      <h1>Welcome to the E-Commerce App</h1>
+      <p>Browse products, add to cart, and place orders with Firebase integration.</p>
+    </div>
+  );
+}
+src/pages/Shop.tsx
+\n--- FILE: src/pages/Shop.tsx ---\n
+import { useEffect, useState } from "react";
+import { listProducts } from "../firebase/products";
+import type { Product } from "../types";
+import ProductCard from "../components/ProductCard";
+import "./Shop.css";
+
+export default function Shop() {
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    listProducts().then((data) => {
+      setProducts(data);
+      setLoading(false);
+    });
+  }, []);
+
+  return (
+    <div className="shop-container">
+      <h2>Shop</h2>
+
+      {loading ? (
+        <p>Loading products...</p>
+      ) : products.length === 0 ? (
+        <p>No products available.</p>
+      ) : (
+        <div className="product-grid">
+          {products.map((p) => (
+            <ProductCard key={p.id} product={p} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+src/pages/Register.tsx
+\n--- FILE: src/pages/Register.tsx ---\n
+import { useState } from "react";
+import { register } from "../firebase/auth";
+import { useNavigate, Link } from "react-router-dom";
+
+export default function Register() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const navigate = useNavigate();
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await register(email, password, name);
+      navigate("/");
+    } catch (err) {
+      if (err instanceof Error) {
+        setError(err.message);
+      } else {
+        setError("An unexpected error occurred");
+      }
+    }
+  };
+
+  return (
+    <div>
+      <h2>Register</h2>
+      <form onSubmit={handleSubmit}>
+        <input
+          type="text"
+          placeholder="Full Name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <br />
+        <input
+          type="email"
+          placeholder="Email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <br />
+        <input
+          type="password"
+          placeholder="Password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        <br />
+        <button type="submit">Register</button>
+      </form>
+      {error && <p style={{ color: "red" }}>{error}</p>}
+      <p>
+        Already have an account? <Link to="/login">Login</Link>
+      </p>
+    </div>
+  );
+}
+src/pages/SeedProducts.tsx
+\n--- FILE: src/pages/SeedProducts.tsx ---\n
+import { useState } from "react";
+import { addDoc, collection, serverTimestamp } from "firebase/firestore";
+import { db } from "../firebase/firebaseConfig";
+import { productsSeed } from "../data/productsSeed";
+
+export default function SeedProducts() {
+  const [loading, setLoading] = useState(false);
+  const [done, setDone] = useState(false);
+
+  const handleSeed = async () => {
+    setLoading(true);
+    try {
+      for (const p of productsSeed) {
+        await addDoc(collection(db, "products"), {
+          ...p,
+          createdAt: Date.now(),
+          createdAtTS: serverTimestamp(),
+        });
+      }
+      setDone(true);
+    } catch (err) {
+      console.error("Seeding error:", err);
+      alert("Failed to seed products.");
+    }
+    setLoading(false);
+  };
+
+  return (
+    <div style={{ padding: "2rem" }}>
+      <h2>Seed Products</h2>
+      <h3>100 items</h3>
+      <button onClick={handleSeed} disabled={loading || done}>
+        {loading ? "Seeding..." : done ? "Seeded ✅" : "Seed Products"}
+      </button>
+    </div>
+  );
+}
+src/pages/Profile.tsx
+\n--- FILE: src/pages/Profile.tsx ---\n
+import { useAuth } from "../context/useAuth";
+import {
+  getUserProfile,
+  updateUserProfile,
+  deleteUserDoc,
+  reauthenticate,
+  deleteAuthAccount,
+} from "../firebase/auth";
+import { useEffect, useState } from "react";
+
+export default function Profile() {
+  const { user } = useAuth();
+  const [name, setName] = useState("");
+  const [address, setAddress] = useState("");
+
+  // For re-auth
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  useEffect(() => {
+    if (user) {
+      getUserProfile(user.uid).then((p) => {
+        if (p) {
+          setName(p.name ?? "");
+          setAddress(p.address ?? "");
+        }
+      });
+    }
+  }, [user]);
+
+  const handleSave = async () => {
+    if (user) {
+      await updateUserProfile(user.uid, { name, address });
+      alert("Profile updated!");
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!user) return;
+    if (!confirm("This will permanently delete your Auth account and Firestore data. Continue?"))
+      return;
+
+    try {
+      await reauthenticate(user, email, password);
+      await deleteUserDoc(user.uid);
+      await deleteAuthAccount(user);
+      alert("Your account has been deleted.");
+    } catch (err) {
+      if (err instanceof Error) {
+        alert("Error deleting account: " + err.message);
+      } else {
+        alert("An unexpected error occurred.");
+      }
+    }
+  };
+
+  if (!user) return <p>Please log in</p>;
+
+  return (
+    <div>
+      <h2>Profile</h2>
+      <p>Email: {user.email}</p>
+      <input
+        placeholder="Name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <br />
+      <input
+        placeholder="Address"
+        value={address}
+        onChange={(e) => setAddress(e.target.value)}
+      />
+      <br />
+      <button onClick={handleSave}>Save</button>
+
+      <hr />
+      <h3>Delete Account</h3>
+      <input
+        type="email"
+        placeholder="Re-enter Email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+      />
+      <br />
+      <input
+        type="password"
+        placeholder="Re-enter Password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+      />
+      <br />
+      <button
+        style={{ background: "crimson", color: "white" }}
+        onClick={handleDeleteAccount}
+      >
+        Delete My Account
+      </button>
+    </div>
+  );
+}
+src/pages/ProductEdit.tsx
+\n--- FILE: src/pages/ProductEdit.tsx ---\n
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { createProduct, getProduct, updateProduct } from "../firebase/products";
+import ProductForm from "../components/ProductForm";
+import type { Product } from "../types";
+
+export default function ProductEdit() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [initial, setInitial] = useState<Product | undefined>();
+
+  useEffect(() => {
+    if (id && id !== "new") {
+      getProduct(id).then((p) => {
+        if (p) setInitial(p);
+      });
+    }
+  }, [id]);
+
+  const handleSave = async (data: {
+    title: string;
+    description: string;
+    price: number;
+  }) => {
+    if (id === "new") {
+      await createProduct({
+        ...data,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+    } else if (id) {
+      await updateProduct(id, { ...data });
+    }
+    navigate("/products");
+  };
+
+  return (
+    <div>
+      <h2>{id === "new" ? "New Product" : "Edit Product"}</h2>
+      <ProductForm initial={initial} onSave={handleSave} />
+    </div>
+  );
+}
+src/pages/Orders.css
+\n--- FILE: src/pages/Orders.css ---\n
+.orders-container {
+  max-width: 900px;
+  margin: 2rem auto;
+  padding: 1rem;
+}
+
+.orders-container h2 {
+  margin-bottom: 1rem;
+  font-size: 1.6rem;
+  border-bottom: 2px solid #4f8cff;
+  padding-bottom: 0.5rem;
+}
+
+.empty {
+  color: #666;
+  font-style: italic;
+}
+
+.orders-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.orders-table th,
+.orders-table td {
+  padding: 0.75rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid #eee;
+}
+
+.orders-table th {
+  background: #f7f9fc;
+  font-weight: 600;
+  color: #333;
+}
+
+.orders-table tr:hover {
+  background: #f0f6ff;
+}
+
+.order-link {
+  color: #4f8cff;
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.order-link:hover {
+  text-decoration: underline;
+}
+src/pages/Orders.tsx
+\n--- FILE: src/pages/Orders.tsx ---\n
+import { useEffect, useState } from "react";
+import { useAuth } from "../context/useAuth";
+import { listOrdersByUser } from "../firebase/orders";
+import type { Order } from "../types";
+import { Link } from "react-router-dom";
+import "./Orders.css";
+
+export default function Orders() {
+  const { user } = useAuth();
+  const [orders, setOrders] = useState<Order[]>([]);
+
+  useEffect(() => {
+    if (user) {
+      listOrdersByUser(user.uid).then(setOrders);
+    }
+  }, [user]);
+
+  return (
+    <div className="orders-container">
+      <h2>Your Orders</h2>
+      {orders.length === 0 ? (
+        <p className="empty">No orders yet.</p>
+      ) : (
+        <table className="orders-table">
+          <thead>
+            <tr>
+              <th>Order ID</th>
+              <th>Date</th>
+              <th>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {orders.map((o) => (
+              <tr key={o.id}>
+                <td>
+                  <Link to={`/orders/${o.id}`} className="order-link">
+                    {o.id}
+                  </Link>
+                </td>
+                <td>{new Date(o.createdAt).toLocaleString()}</td>
+                <td>${o.total}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+src/pages/Products.tsx
+\n--- FILE: src/pages/Products.tsx ---\n
+import { useEffect, useState } from "react";
+import { listProducts, deleteProduct } from "../firebase/products";
+import type { Product } from "../types";
+import { Link } from "react-router-dom";
+
+export default function Products() {
+  const [products, setProducts] = useState<Product[]>([]);
+
+  useEffect(() => {
+    listProducts().then(setProducts);
+  }, []);
+
+  const handleDelete = async (id: string) => {
+    await deleteProduct(id);
+    setProducts(products.filter((p) => p.id !== id));
+  };
+
+  return (
+    <div>
+      <h2>Products</h2>
+      <Link to="/products/new">Add New Product</Link>
+      <ul>
+        {products.map((p) => (
+          <li key={p.id}>
+            {p.title} - ${p.price}{" "}
+            <Link to={`/products/${p.id}`}>Edit</Link>{" "}
+            <button onClick={() => handleDelete(p.id!)}>Delete</button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+src/routes/ProtectedRoute.tsx
+\n--- FILE: src/routes/ProtectedRoute.tsx ---\n
+import { Navigate, Outlet } from "react-router-dom";
+import { useAuth } from "../context/useAuth";
+
+export default function ProtectedRoute() {
+  const { user, loading } = useAuth();
+  if (loading) return <p>Loading...</p>;
+  return user ? <Outlet /> : <Navigate to="/login" replace />;
+}
+src/routes/router.tsx
+\n--- FILE: src/routes/router.tsx ---\n
+import { createBrowserRouter } from "react-router-dom";
+import App from "../App";
+import Home from "../pages/Home";
+import Login from "../pages/Login";
+import Register from "../pages/Register";
+import Products from "../pages/Products";
+import ProductEdit from "../pages/ProductEdit";
+import Profile from "../pages/Profile";
+import Cart from "../pages/Cart";
+import Orders from "../pages/Orders";
+import OrderDetail from "../pages/OrderDetail";
+import ProtectedRoute from "./ProtectedRoute";
+import Shop from "../pages/Shop";
+import SeedProducts from "../pages/SeedProducts"; // ✅ eklendi
+
+export const router = createBrowserRouter([
+  {
+    path: "/",
+    element: <App />,
+    children: [
+      { index: true, element: <Home /> },
+      { path: "login", element: <Login /> },
+      { path: "register", element: <Register /> },
+      {
+        element: <ProtectedRoute />,
+        children: [
+          { path: "profile", element: <Profile /> },
+          { path: "products", element: <Products /> },
+          { path: "products/:id", element: <ProductEdit /> },
+          { path: "shop", element: <Shop /> },
+          { path: "cart", element: <Cart /> },
+          { path: "orders", element: <Orders /> },
+          { path: "orders/:id", element: <OrderDetail /> },
+          { path: "seed", element: <SeedProducts /> }, // ✅ eklendi
+        ],
+      },
+    ],
+  },
+]);
